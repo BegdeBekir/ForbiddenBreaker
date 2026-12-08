@@ -1,4 +1,4 @@
-package com.begdebekir.burp.forbiddenbreaker;
+package io.github.begdebekir.burp.forbiddenbreaker;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;

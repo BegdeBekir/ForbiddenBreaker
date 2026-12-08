@@ -1,6 +1,6 @@
-package com.begdebekir.burp.forbiddenbreaker;
+package io.github.begdebekir.burp.forbiddenbreaker;
 
-import com.begdebekir.burp.test.T;
+import io.github.begdebekir.burp.test.T;
 
 import java.util.HashSet;
 import java.util.List;
