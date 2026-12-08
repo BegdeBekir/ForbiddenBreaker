@@ -28,6 +28,10 @@ public class SelfTest {
         T.eq("same status/len is same", "same", Bypasses.classify(403, 1000, 403, 1010));
         T.eq("404 is rejected", "rejected", Bypasses.classify(403, 1000, 404, 200));
         T.eq("network error", "error", Bypasses.classify(403, 1000, -1, -1));
+        List<String[]> mid = Bypasses.pathVariants("/api/admin/users");
+        T.check("mid-path ;/ at the protected segment", mid.stream().anyMatch(x -> x[1].equals("/api;/admin/users")));
+        T.check("mid-path upper case of segment 2", mid.stream().anyMatch(x -> x[1].equals("/api/ADMIN/users")));
+        T.check("short paths get no mid-path variants", Bypasses.pathVariants("/admin").stream().noneMatch(x -> x[0].startsWith("Mid-path")));
         T.done();
     }
 }

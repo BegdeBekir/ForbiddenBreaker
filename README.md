@@ -30,6 +30,7 @@ response so the real bypasses stand out immediately.
 - **Auto mode**: automatically tests every in-scope 401/403 seen in Proxy.
 - **Active scan check** on 401/403 responses; confirmed bypasses become Burp issues.
 - Delay between requests to stay polite / under rate limits; *show only interesting* filter.
+- **Mid-path bypasses** (new in 1.2): for deep paths each segment is mutated separately — `;/`, `/./`, `/x/..;/`, `%2f`, `%2e/`, upper case, single-character encoding — to beat front-end rules such as *block `/internal/admin`* that the back-end normalises away.
 
 ## How it works
 
