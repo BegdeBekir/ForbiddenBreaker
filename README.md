@@ -31,6 +31,7 @@ response so the real bypasses stand out immediately.
 - **Active scan check** on 401/403 responses; confirmed bypasses become Burp issues.
 - Delay between requests to stay polite / under rate limits; *show only interesting* filter.
 - **Mid-path bypasses** (new in 1.2): for deep paths each segment is mutated separately — `;/`, `/./`, `/x/..;/`, `%2f`, `%2e/`, upper case, single-character encoding — to beat front-end rules such as *block `/internal/admin`* that the back-end normalises away.
+- **Reports & saved results** (new in 1.2.1): *Export report…* writes an HTML or Markdown report with the request/response evidence of every finding, and the results tables are saved in the Burp project file, so they are still there after a restart.
 
 ## How it works
 
@@ -84,7 +85,7 @@ Every issue includes a full description, remediation advice and highlighted requ
 | Automatic (Proxy-driven) analysis | ✅ | ✅ |
 | Scanner checks & issues in the Dashboard / Target tab | ✅ | — |
 
-Community users get every result in the extension's own table — use *Export CSV* to keep them.
+Every results table has **Export report…** (an HTML or Markdown report with the request/response evidence of each finding) and *Export CSV*. Results are also saved in the Burp project file and restored when Burp or the extension restarts (Community edition only has temporary projects, so export a report to keep them).
 
 ## Building from source
 

@@ -78,6 +78,7 @@ public class ForbiddenBreakerExtension implements BurpExtension {
         table = new ResultsTable(api,
                 new String[]{"#", "Target", "Technique", "Kind", "Method", "Path", "Status", "Length", "Result"},
                 new Class<?>[]{Integer.class, String.class, String.class, String.class, String.class, String.class, Integer.class, Integer.class, String.class});
+        table.persistIn("table");
         table.setColumnWidths(40, 260, 220, 60, 60, 280, 55, 65, 80);
         JPanel root = new JPanel(new BorderLayout());
         JPanel top = new JPanel(new BorderLayout());
