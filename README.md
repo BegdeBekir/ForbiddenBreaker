@@ -26,10 +26,11 @@ response so the real bypasses stand out immediately.
   - **Path**: `/%2e/admin`, `/admin/.`, `//admin//`, `/admin%20`, `/admin%09`, `/admin..;/`, `/;/admin`, `/admin.json`, `/ADMIN`, `/admin?`, `/admin#`, double-URL-encoding, trailing slashes …
   - **Headers**: `X-Original-URL`, `X-Rewrite-URL`, `X-Forwarded-For` / `X-Real-IP` / `X-Client-IP` / `True-Client-IP` / `Forwarded` … with `127.0.0.1`, `localhost`, `10.0.0.1`, and more.
   - **Methods**: `POST`, `PUT`, `PATCH`, `TRACE`, `HEAD`, method override headers.
-- **Classification**: `BYPASS` (2xx where the baseline was 401/403), `redirect`, `same`, `rejected`, `different`, `error`.
+- **Classification**: `BYPASS` (2xx where the baseline was 401/403), `catch-all`, `redirect`, `same`, `rejected`, `different`, `error`.
 - **Auto mode**: automatically tests every in-scope 401/403 seen in Proxy.
 - **Active scan check** on 401/403 responses; confirmed bypasses become Burp issues.
 - Delay between requests to stay polite / under rate limits; *show only interesting* filter.
+- **Catch-all guard** (new in 1.4): before the mutations, three random paths next to the target (sibling, suffix, child) are requested. A "bypass" that looks like those decoys (same status, ≥ 90 % similar body) is labelled `catch-all` instead of `BYPASS` — SPA shells, soft-404 pages and default virtual hosts no longer produce false positives, and issues are reported with *Firm* confidence.
 - **Mid-path bypasses** (new in 1.2): for deep paths each segment is mutated separately — `;/`, `/./`, `/x/..;/`, `%2f`, `%2e/`, upper case, single-character encoding — to beat front-end rules such as *block `/internal/admin`* that the back-end normalises away.
 - **Reports & saved results** (new in 1.2.1): *Export report…* writes an HTML or Markdown report with the request/response evidence of every finding, and the results tables are saved in the Burp project file, so they are still there after a restart.
 
@@ -38,13 +39,13 @@ response so the real bypasses stand out immediately.
 403 Bypasser and URL Fuzzer – 401/403 Bypass also mutate blocked requests. ForbiddenBreaker adds:
 
 - **Mid-path mutations**: every path segment of deep URLs is mutated separately, not only the last one.
-- **Classification against the baseline** (`BYPASS`, `redirect`, `same`, `rejected` …) so a 200 that is just the error page is not reported.
+- **Classification against the baseline and random decoy paths**, so a 200 that is only an SPA shell, soft-404 or catch-all page is not reported.
 - **Auto mode** for every in-scope 401/403 seen in Proxy, scanner issues and reports.
 
 ## How it works
 
 The baseline status and length are recorded first. Each mutation is sent and classified: a **2xx** on a resource that
-returned 401/403 is a **BYPASS**; a significant length change with the same status is *different*; redirects are kept separately
+returned 401/403 is a **BYPASS** — unless it matches what random decoy paths return (`catch-all`); a significant length change with the same status is *different*; redirects are kept separately
 because they often lead to login pages.
 
 ## Installation
@@ -89,9 +90,10 @@ Every issue includes a full description, remediation advice and highlighted requ
 
 | Capability | Professional | Community |
 |---|:---:|:---:|
-| ForbiddenBreaker tab, context menu, results table | ✅ | ✅ |
-| Automatic (Proxy-driven) analysis | ✅ | ✅ |
-| Scanner checks & issues in the Dashboard / Target tab | ✅ | — |
+| ForbiddenBreaker tab and context-menu actions | ✅ | ✅ |
+| Automatic analysis of Proxy traffic (optional: tests every in-scope 401/403) | ✅ | ✅ |
+| Active scan check (bypass mutations on 401/403 responses) | ✅ | — |
+| Issues in the Dashboard / Target tab | ✅ | — |
 
 Every results table has **Export report…** (an HTML or Markdown report with the request/response evidence of each finding) and *Export CSV*. Results are also saved in the Burp project file and restored when Burp or the extension restarts (Community edition only has temporary projects, so export a report to keep them).
 

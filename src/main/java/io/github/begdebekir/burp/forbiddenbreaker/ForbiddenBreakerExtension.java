@@ -114,11 +114,13 @@ public class ForbiddenBreakerExtension implements BurpExtension {
         List<HttpRequestResponse> hits = new ArrayList<>();
         String target = req.method() + " " + Text.truncate(req.url(), 120);
         int wait = delay == null ? 0 : (Integer) delay.getValue();
+        List<HttpRequestResponse> decoys = decoys(req, http);
         for (Bypasses.Mutation m : Bypasses.generate(req.method(), req.path())) {
             HttpRequestResponse rr = Net.send(http, build(req, m));
             int s = Net.status(rr);
             int l = Net.length(rr);
             String res = Bypasses.classify(bs, bl, s, l);
+            if (res.equals("BYPASS") && catchAll(rr, decoys)) res = "catch-all";
             if (res.equals("BYPASS")) hits.add(rr);
             boolean interesting = res.equals("BYPASS") || res.equals("redirect") || res.equals("different");
             if (toTable && table != null && (interesting || !onlyHits.isSelected())) {
@@ -133,6 +135,30 @@ public class ForbiddenBreakerExtension implements BurpExtension {
         return hits;
     }
 
+    /**
+     * Requests for paths that cannot exist (a random sibling and a random suffix of the blocked path). Applications with a
+     * catch-all route (single-page apps, soft 404 pages, default virtual hosts) answer them with 200 too; a "bypass" that
+     * returns the same page is not one.
+     */
+    List<HttpRequestResponse> decoys(HttpRequest req, Http http) {
+        String path = req.pathWithoutQuery();
+        String dir = path.endsWith("/") ? path : path.substring(0, path.lastIndexOf('/') + 1);
+        String tok = "fb" + Text.rand(10).toLowerCase();
+        List<HttpRequestResponse> out = new ArrayList<>();
+        for (String p : new String[]{dir + tok, path + tok, path.replaceAll("/+$", "") + "/" + tok}) {
+            HttpRequestResponse rr = Net.send(http, req.withPath(p));
+            if (rr != null) out.add(rr);
+        }
+        return out;
+    }
+
+    static boolean catchAll(HttpRequestResponse hit, List<HttpRequestResponse> decoys) {
+        for (HttpRequestResponse d : decoys) {
+            if (Net.status(d) == Net.status(hit) && io.github.begdebekir.burp.common.Similarity.score(Net.body(d), Net.body(hit)) >= 0.9) return true;
+        }
+        return false;
+    }
+
     AuditIssue issue(HttpRequestResponse base, List<HttpRequestResponse> hits) {
         List<String> items = new ArrayList<>();
         for (HttpRequestResponse h : hits) {
@@ -143,10 +169,11 @@ public class ForbiddenBreakerExtension implements BurpExtension {
         ev.addAll(hits.subList(0, Math.min(5, hits.size())));
         return Issues.issue("Access control bypass (401/403 → 2xx)",
                 "The original request returned <b>" + base.response().statusCode() + "</b>, but these mutations returned a success status:"
-                        + Issues.ul(items) + "Verify that the 2xx responses actually contain the protected content.",
+                        + Issues.ul(items) + "Requests for random, non-existent paths next to the blocked one were also sent and their responses differ from these, "
+                        + "so the 2xx responses are not a catch-all page. Verify that they contain the protected content.",
                 "Enforce authorization in the application itself, after path normalisation. Do not trust client-supplied "
                         + "X-Original-URL / X-Forwarded-For style headers, and apply the same rules to every HTTP method.",
-                BG, base, AuditIssueSeverity.HIGH, AuditIssueConfidence.TENTATIVE, ev.toArray(new HttpRequestResponse[0]));
+                BG, base, AuditIssueSeverity.HIGH, AuditIssueConfidence.FIRM, ev.toArray(new HttpRequestResponse[0]));
     }
 
     private final class Active implements ActiveScanCheck {
