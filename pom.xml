@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Maven build for IDEs (IntelliJ IDEA, Eclipse, VS Code) and CI. `mvn package` runs the self-tests and writes target/ForbiddenBreaker.jar -->
+<!-- Maven build for IDEs (IntelliJ IDEA, Eclipse, VS Code) and CI. `mvn package` runs the self-tests and writes target/ForbiddenMapper.jar -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>io.github.begdebekir</groupId>
-    <artifactId>forbiddenbreaker</artifactId>
-    <version>1.4.0</version>
+    <artifactId>forbiddenmapper</artifactId>
+    <version>2.0.0</version>
     <packaging>jar</packaging>
-    <name>ForbiddenBreaker</name>
-    <description>401 / 403 access-restriction bypass tester</description>
-    <url>https://github.com/BegdeBekir/ForbiddenBreaker</url>
+    <name>ForbiddenMapper</name>
+    <description>Map the content behind a 401/403 and find children where access control is not enforced</description>
+    <url>https://github.com/BegdeBekir/ForbiddenMapper</url>
 
     <licenses>
         <license>
@@ -38,7 +38,7 @@
     </dependencies>
 
     <build>
-        <finalName>ForbiddenBreaker</finalName>
+        <finalName>ForbiddenMapper</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -65,7 +65,7 @@
                                 <argument>-Djava.awt.headless=true</argument>
                                 <argument>-classpath</argument>
                                 <classpath/>
-                                <argument>io.github.begdebekir.burp.forbiddenbreaker.SelfTest</argument>
+                                <argument>io.github.begdebekir.burp.forbiddenmapper.SelfTest</argument>
                             </arguments>
                         </configuration>
                     </execution>

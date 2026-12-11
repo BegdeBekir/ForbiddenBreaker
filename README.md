@@ -1,11 +1,11 @@
 <div align="center">
 
-# ForbiddenBreaker
+# ForbiddenMapper
 
-**401/403 bypass engine — 70+ path, header and method mutations with smart result classification.**
+**Content discovery behind a 401/403: map what exists under a forbidden path and find the children that are not protected.**
 
-[![build](https://github.com/BegdeBekir/ForbiddenBreaker/actions/workflows/build.yml/badge.svg)](https://github.com/BegdeBekir/ForbiddenBreaker/actions/workflows/build.yml)
-[![release](https://img.shields.io/github/v/release/BegdeBekir/ForbiddenBreaker?label=release&color=orange)](https://github.com/BegdeBekir/ForbiddenBreaker/releases/latest)
+[![build](https://github.com/BegdeBekir/ForbiddenMapper/actions/workflows/build.yml/badge.svg)](https://github.com/BegdeBekir/ForbiddenMapper/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/BegdeBekir/ForbiddenMapper?label=release&color=orange)](https://github.com/BegdeBekir/ForbiddenMapper/releases/latest)
 ![Burp Suite](https://img.shields.io/badge/Burp%20Suite-Montoya%20API-FF6633)
 ![Java](https://img.shields.io/badge/Java-17%2B-007396)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -16,46 +16,55 @@
 
 ---
 
-ForbiddenBreaker takes a request that returns **401 Unauthorized** or **403 Forbidden** and throws 70+ well-known
-bypass mutations at it — path normalisation tricks, rewrite / IP-spoofing headers and HTTP method changes — then classifies every
-response so the real bypasses stand out immediately.
+ForbiddenMapper starts where a **401/403** stops you. Instead of mutating one request to get past the block, it
+**maps the area behind it**: it learns how the application answers random, definitely-absent paths, so it can tell
+**"this path exists but you may not see it"** from **"this path does not exist"**. It then requests a word list of
+children under the forbidden path (`/admin/<word>`), shows the ones that exist as a **tree**, and checks whether each
+one is **also protected**. A child that serves data while its parent is forbidden (`/admin` → 403 but
+`/admin/api/users` → 200) is reported as **access control enforced on the parent but not on a child**.
 
 ## Features
 
-- **71 mutations** in three families:
-  - **Path**: `/%2e/admin`, `/admin/.`, `//admin//`, `/admin%20`, `/admin%09`, `/admin..;/`, `/;/admin`, `/admin.json`, `/ADMIN`, `/admin?`, `/admin#`, double-URL-encoding, trailing slashes …
-  - **Headers**: `X-Original-URL`, `X-Rewrite-URL`, `X-Forwarded-For` / `X-Real-IP` / `X-Client-IP` / `True-Client-IP` / `Forwarded` … with `127.0.0.1`, `localhost`, `10.0.0.1`, and more.
-  - **Methods**: `POST`, `PUT`, `PATCH`, `TRACE`, `HEAD`, method override headers.
-- **Classification**: `BYPASS` (2xx where the baseline was 401/403), `catch-all`, `redirect`, `same`, `rejected`, `different`, `error`.
-- **Auto mode**: automatically tests every in-scope 401/403 seen in Proxy.
-- **Active scan check** on 401/403 responses; confirmed bypasses become Burp issues.
-- Delay between requests to stay polite / under rate limits; *show only interesting* filter.
-- **Catch-all guard** (new in 1.4): before the mutations, three random paths next to the target (sibling, suffix, child) are requested. A "bypass" that looks like those decoys (same status, ≥ 90 % similar body) is labelled `catch-all` instead of `BYPASS` — SPA shells, soft-404 pages and default virtual hosts no longer produce false positives, and issues are reported with *Firm* confidence.
-- **Mid-path bypasses** (new in 1.2): for deep paths each segment is mutated separately — `;/`, `/./`, `/x/..;/`, `%2f`, `%2e/`, upper case, single-character encoding — to beat front-end rules such as *block `/internal/admin`* that the back-end normalises away.
-- **Reports & saved results** (new in 1.2.1): *Export report…* writes an HTML or Markdown report with the request/response evidence of every finding, and the results tables are saved in the Burp project file, so they are still there after a restart.
+- **Exists-vs-absent oracle**: random sibling paths and the site's public home page form a baseline (status + body similarity + redirect target), so every path is classified **EXISTS-PROTECTED**, **PUBLIC**, **EXISTS**, **NOT-FOUND**, **SOFT-404** or **UNDETERMINED**, with a confidence.
+- **Sub-tree discovery behind a 401/403**: a built-in admin/API word list (plus your own words, multi-segment words allowed), optional recursion into discovered directories, each directory with its own baseline.
+- **Inconsistent-enforcement finding**: a child that serves content while its parent is protected is re-requested to confirm, then reported (High) with the parent's block, the child, the confirmation and the absent baseline as evidence.
+- **Alternate routes**: for each protected child, the API path under the UI path and the UI path under an API prefix (`/admin/settings` → `/api/admin/settings`) are checked for the same gap (Medium, tentative).
+- **Precision guards**: catch-all/SPA areas (every path answers the same 200 page) are recognised as **SOFT-404**; areas that answer 403 for any path are **UNDETERMINED** instead of guessed; 200 "access denied" pages count as protected; login pages, static files and health probes are not reported.
+- **Tree view** of every mapped area, results table with full evidence, Burp scanner issues, HTML / Markdown report export, results and tree saved in the project.
+- **Safe by default**: runs only on an explicit context-menu action, GET only, in-scope only, request delay and a per-map request budget, Stop button.
 
 ## Compared with similar extensions
 
-403 Bypasser and URL Fuzzer – 401/403 Bypass also mutate blocked requests. ForbiddenBreaker adds:
+403 Bypasser, 403 Bypasser+ and URL Fuzzer 401/403 Bypass take **one** forbidden request and mutate it (`..;/`, `%2e`, case changes, `X-Original-URL`, method swaps, HTTP/1.0) hoping that one variant slips past the block. ForbiddenMapper does not mutate requests at all. It answers different questions:
 
-- **Mid-path mutations**: every path segment of deep URLs is mutated separately, not only the last one.
-- **Classification against the baseline and random decoy paths**, so a 200 that is only an SPA shell, soft-404 or catch-all page is not reported.
-- **Auto mode** for every in-scope 401/403 seen in Proxy, scanner issues and reports.
+- **What exists behind the 403?** An exists-vs-absent oracle built from random sibling paths tells protected-but-present paths from absent ones, and recognises catch-all (soft-404) and blanket-403 areas instead of reporting noise.
+- **Is enforcement consistent?** It maps the sub-tree of the forbidden area and reports the children (and alternate API/UI routes) that serve content while their parent is protected, which bypass tools never request because they never leave the original path.
+- Generic content-discovery tools (Burp's own discovery, directory brute-forcers) report status codes; they do not compare against an absent baseline per directory, and they do not relate a child's protection to its parent's.
 
 ## How it works
 
-The baseline status and length are recorded first. Each mutation is sent and classified: a **2xx** on a resource that
-returned 401/403 is a **BYPASS** — unless it matches what random decoy paths return (`catch-all`); a significant length change with the same status is *different*; redirects are kept separately
-because they often lead to login pages.
+1. **Baseline**: ForbiddenMapper requests three random, non-existent siblings in each directory it probes, plus the site root (a known public page).
+2. **Base**: the forbidden path is classified against its parent's baseline (e.g. `/admin` answers 403 where random siblings answer 404 → **EXISTS-PROTECTED**).
+3. **Children**: each word is requested under the base and classified against the baseline of its own directory.
+4. **Consistency**: a **PUBLIC** child below a protected parent is requested again; if it still serves the same content, the gap is reported. Protected children are also checked on their alternate routes.
+
+| Classification | Meaning |
+|---|---|
+| **EXISTS-PROTECTED** | Answers differently from absent paths and refuses access (401/403, redirect to login, or a 200 access-denied page). |
+| **PUBLIC** | Exists and serves content. Under a protected parent this is the finding (unless it is a login page, static file or health probe). |
+| **EXISTS** | Exists, but the answer is neither content nor a refusal (405, 500, directory redirect). |
+| **NOT-FOUND** | Answers exactly like random absent paths that return 404. |
+| **SOFT-404** | Answers like random absent paths that return 200 (catch-all route / SPA shell), or with the home page. Not reported as existing. |
+| **UNDETERMINED** | The area answers every path the same way (e.g. 403 for anything): existence cannot be told, so none is claimed. |
 
 ## Installation
 
 ### Prebuilt JAR (recommended)
 
-1. Download **`ForbiddenBreaker.jar`** from the [latest release](https://github.com/BegdeBekir/ForbiddenBreaker/releases/latest).
+1. Download **`ForbiddenMapper.jar`** from the [latest release](https://github.com/BegdeBekir/ForbiddenMapper/releases/latest).
 2. In Burp Suite open **Extensions → Installed → Add**.
 3. Set **Extension type** to **Java**, select the downloaded JAR and click **Next**.
-4. The extension loads without errors and a **ForbiddenBreaker** tab appears in Burp's main window.
+4. The extension loads without errors and a **ForbiddenMapper** tab appears in Burp's main window.
 
 ### Requirements
 
@@ -64,25 +73,29 @@ because they often lead to login pages.
 
 ## Usage
 
-- Right-click a request that returns 401/403 → **ForbiddenBreaker: try 401/403 bypasses**.
-- Or enable **Auto-test in-scope 401/403 responses seen in Proxy** in the tab and just browse.
-- Red rows are bypasses: open the request, *Send to Repeater* and confirm.
+1. Browse the application through Burp until you meet a **401/403** you would like to look behind (e.g. `GET /admin`), using the session you want to test with (its cookies are reused).
+2. Right-click the request → **ForbiddenMapper: map the area behind this path**.
+3. Watch the **tree** on the left fill with the paths that exist. Red rows are confirmed enforcement gaps; yellow rows are protected children; open a row to see the probe, the confirmation, the protected parent and the absent siblings.
+4. To check one path only, right-click it → **ForbiddenMapper: classify this path (exists / absent)**.
+5. Add your own words (or **Load word file…**) for application-specific names, raise **Levels to map** to recurse into discovered directories, and set a delay / budget for production targets.
 
 ## Settings
 
-| Setting | Description |
-|---|---|
-| Auto-test in-scope 401/403 | Run automatically on Proxy traffic |
-| Show only interesting results | Hide `same` / `rejected` rows |
-| Delay between requests (ms) | Throttle |
+- **Custom words** — extra children to look for, one per line; multi-segment words such as `api/v3/users` are allowed; `..`, queries and URLs are ignored.
+- **Use the built-in admin/API list** — about 130 common admin, API and framework paths.
+- **List only paths that exist** — hide NOT-FOUND / SOFT-404 / UNDETERMINED rows (they are still counted).
+- **Check alternate routes of protected children** — the API-under-UI and UI-under-API routes of each protected child.
+- **Report confirmed gaps as Burp issues**, **Only in-scope targets**.
+- **Delay between requests (ms)**, **Request budget per map** (default 800), **Levels to map below the base** (1–3).
+
+Scanner issues need Burp Suite Professional; mapping, the tree, the table and report export work in Community.
 
 Settings are stored with Burp's extension preferences and survive restarts.
 
 ## Reported issues
 
-| Issue | Severity |
-|---|---|
-| Access control bypass (401/403 → 2xx) | High (Firm) |
+- Access control enforced on the parent but not on a child (High) — a confirmed child that serves content while its parent answers 401/403.
+- Access control inconsistent across alternate routes (Medium, tentative) — an alternate route (e.g. `/api/admin/settings`) serves content while the route it mirrors (`/admin/settings`) is protected.
 
 Every issue includes a full description, remediation advice and highlighted request/response evidence.
 
@@ -90,9 +103,7 @@ Every issue includes a full description, remediation advice and highlighted requ
 
 | Capability | Professional | Community |
 |---|:---:|:---:|
-| ForbiddenBreaker tab and context-menu actions | ✅ | ✅ |
-| Automatic analysis of Proxy traffic (optional: tests every in-scope 401/403) | ✅ | ✅ |
-| Active scan check (bypass mutations on 401/403 responses) | ✅ | — |
+| ForbiddenMapper tab and context-menu actions | ✅ | ✅ |
 | Issues in the Dashboard / Target tab | ✅ | — |
 
 Every results table has **Export report…** (an HTML or Markdown report with the request/response evidence of each finding) and *Export CSV*. Results are also saved in the Burp project file and restored when Burp or the extension restarts (Community edition only has temporary projects, so export a report to keep them).
@@ -108,11 +119,11 @@ Every results table has **Export report…** (an HTML or Markdown report with th
 ## Building from source
 
 Requires a JDK **17 or newer** (`javac`, `jar` on `PATH`). Nothing else: the build script downloads the Montoya API from Maven Central,
-compiles, runs the self-tests and writes `build/ForbiddenBreaker.jar`.
+compiles, runs the self-tests and writes `build/ForbiddenMapper.jar`.
 
 ```bash
-git clone https://github.com/BegdeBekir/ForbiddenBreaker.git
-cd ForbiddenBreaker
+git clone https://github.com/BegdeBekir/ForbiddenMapper.git
+cd ForbiddenMapper
 ./build.sh          # Linux, macOS, Git Bash
 ```
 
@@ -126,20 +137,20 @@ The repository is a standard Maven project (`pom.xml`), so it opens directly in 
 *File → Open →* select the cloned folder. The Montoya API is a `provided` dependency — compiled against, never bundled.
 
 ```bash
-mvn package         # compiles, runs the self-tests, writes target/ForbiddenBreaker.jar
+mvn package         # compiles, runs the self-tests, writes target/ForbiddenMapper.jar
 mvn package -DskipTests
 ```
 
-The Java package is `io.github.begdebekir.burp.forbiddenbreaker` (reverse-DNS of the author's GitHub Pages domain), so it never clashes with
+The Java package is `io.github.begdebekir.burp.forbiddenmapper` (reverse-DNS of the author's GitHub Pages domain), so it never clashes with
 other extensions loaded in the same Burp instance.
 
 The detection logic lives in plain Java classes that are covered by `src/test/java/.../SelfTest.java`; the same tests run in
-[GitHub Actions](https://github.com/BegdeBekir/ForbiddenBreaker/actions) on every push.
+[GitHub Actions](https://github.com/BegdeBekir/ForbiddenMapper/actions) on every push.
 
 ### Project layout
 
 ```
-src/main/java/io/github/begdebekir/burp/forbiddenbreaker/    extension + detection logic
+src/main/java/io/github/begdebekir/burp/forbiddenmapper/    extension + detection logic
 src/main/java/io/github/begdebekir/burp/common/   shared helpers (results table, issues, HTTP, similarity, JSON)
 src/test/java/                               dependency-free self-tests
 pom.xml                                      Maven build (IDE import, `mvn package`)
@@ -150,21 +161,21 @@ build.sh / build.ps1                         one-command build without Maven
 
 | Extension | What it does |
 |---|---|
-| [AuthGuard](https://github.com/BegdeBekir/AuthGuard) | Autorize-style IDOR / broken access control detection |
-| [JWT-Forge](https://github.com/BegdeBekir/JWT-Forge) | JWT editor, cracker and automatic JWT attack scanner |
-| [OAuth-Auditor](https://github.com/BegdeBekir/OAuth-Auditor) | OAuth 2.0 / OIDC misconfiguration and redirect_uri bypass tester |
-| **ForbiddenBreaker** (this one) | 401 / 403 access-restriction bypass tester |
-| [ReflectScope](https://github.com/BegdeBekir/ReflectScope) | Context-aware reflected input & XSS surface mapper |
+| [WriteProof](https://github.com/BegdeBekir/WriteProof) | Verify broken access control on writes (POST/PUT/PATCH/DELETE) by reading the resource back |
+| [SessionLifecycle](https://github.com/BegdeBekir/SessionLifecycle) | Verify sessions/tokens die on logout, password change, expiry, fixation and refresh reuse |
+| [ScopeMatrix](https://github.com/BegdeBekir/ScopeMatrix) | Test if an API enforces OAuth token scope, audience, client and expiry (token × endpoint) |
+| **ForbiddenMapper** (this one) | Map the content behind a 401/403 and find children where access control is not enforced |
+| [InputTrail](https://github.com/BegdeBekir/InputTrail) | Map where an input resurfaces across the app: stored XSS and CSV injection sinks |
 | [TemplateTrap](https://github.com/BegdeBekir/TemplateTrap) | SSTI detection and template-engine fingerprinting |
-| [SSRF-Hunter](https://github.com/BegdeBekir/SSRF-Hunter) | Out-of-band SSRF & open-redirect detection with Collaborator |
-| [ParamPhantom](https://github.com/BegdeBekir/ParamPhantom) | Hidden parameter discovery & mass assignment |
-| [HeaderHavoc](https://github.com/BegdeBekir/HeaderHavoc) | CORS misconfiguration & Host header injection scanner |
-| [CachePoison-Probe](https://github.com/BegdeBekir/CachePoison-Probe) | Web cache poisoning & web cache deception |
-| [RaceForge](https://github.com/BegdeBekir/RaceForge) | Race condition / TOCTOU tester (single-packet attack) |
-| [GraphQL-Auditor](https://github.com/BegdeBekir/GraphQL-Auditor) | GraphQL security testing & schema explorer |
-| [SecretSweep](https://github.com/BegdeBekir/SecretSweep) | Secrets, API keys & endpoint discovery in responses |
+| [SSRF-Pivot](https://github.com/BegdeBekir/SSRF-Pivot) | Map what a confirmed SSRF can reach and test whether its URL filter is consistent |
+| [PropertyScope](https://github.com/BegdeBekir/PropertyScope) | Find over-exposed and mass-assignable JSON object properties (OWASP API3:2023) |
+| [ResetPoison](https://github.com/BegdeBekir/ResetPoison) | Prove password-reset link poisoning with Burp Collaborator, one host input at a time |
+| [CacheKey-Mapper](https://github.com/BegdeBekir/CacheKey-Mapper) | Map what a web cache keys on: params, query, path case, slash, Host port, headers, TTL |
+| [RaceForge](https://github.com/BegdeBekir/RaceForge) | Find race candidates, confirm races by state read-back, test attempt-limit bypass races |
+| [GraphQL-AccessMatrix](https://github.com/BegdeBekir/GraphQL-AccessMatrix) | Role-based access-control matrix for GraphQL operations, fields and Relay objects |
+| [ChunkHunter](https://github.com/BegdeBekir/ChunkHunter) | Find and read the SPA JavaScript chunks your browser never loaded (webpack, Vite, Next.js) |
 | [TakeoverWatch](https://github.com/BegdeBekir/TakeoverWatch) | Subdomain takeover detection (CNAME + fingerprints) |
-| [UploadBreaker](https://github.com/BegdeBekir/UploadBreaker) | File upload restriction bypass & RCE confirmation |
+| [UploadExposure](https://github.com/BegdeBekir/UploadExposure) | Audit stored uploads: access control, predictable names, headers, EXIF, signed URLs |
 
 ## Legal disclaimer
 
